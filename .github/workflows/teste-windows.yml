@@ -1,0 +1,33 @@
+name: Testar aplicativo Windows 0.10.3
+
+on:
+  push:
+    branches: [validacao/windows-0.10.3]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verificar e extrair o ZIP publicado
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/LucasKJR/chronologger-lora/releases/download/v0.10.3/Chrono-Logger-LoRa-Direto-0.10.3-Windows-x64.zip'
+          $zip = Join-Path $env:RUNNER_TEMP 'chronologger-windows.zip'
+          curl.exe --fail --silent --show-error --location --retry 3 --output $zip $url
+          if ($LASTEXITCODE) { throw "O download falhou com código $LASTEXITCODE." }
+          $digest = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ($digest -ne '233764ce13f3d7dfa43f2eaba6e3510d25914cc2c87a66e4926e240af3ae16c8') { throw 'SHA-256 do ZIP divergente.' }
+          $folder = Join-Path $env:RUNNER_TEMP 'chronologger-windows'
+          Expand-Archive -Path $zip -DestinationPath $folder
+          "CHRONO_TEST_EXE=$(Join-Path $folder 'Chrono Logger LoRa Direto.exe')" >> $env:GITHUB_ENV
+      - name: Iniciar o executável e reproduzir quadros do receptor
+        shell: pwsh
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.58.2 @serialport/binding-mock@10.2.2
+          if ($LASTEXITCODE) { throw "As dependências do teste falharam com código $LASTEXITCODE." }
+          node windows-smoke.cjs
